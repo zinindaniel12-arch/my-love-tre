@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#030506">
+  <title>Для тебя ❤️</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { color-scheme: dark; --mint:#68ffd0; --gold:#ffd17a; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#020405; color:#e8fff8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    #app { position:relative; width:100%; height:100%; min-height:100dvh; overflow:hidden; }
+    #scene { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+    .headline { position:absolute; top:max(8vh,42px); left:0; width:100%; text-align:center; z-index:2;
+      font-size:clamp(20px,5vw,29px); letter-spacing:.08em; color:#eafff8; text-shadow:0 0 15px #8affdc;
+      min-height:1.5em; }
+    .sub { position:absolute; top:calc(max(8vh,42px) + 38px); width:100%; text-align:center; color:#70d9b8;
+      opacity:.72; font-size:11px; letter-spacing:.2em; }
+    .code-card { position:absolute; z-index:3; left:8%; right:8%; bottom:max(10vh,70px); height:126px;
+      border:1px solid rgba(126,255,215,.18); border-radius:15px; overflow:hidden;
+      background:linear-gradient(145deg,rgba(13,23,23,.94),rgba(4,10,11,.96));
+      box-shadow:0 12px 45px rgba(0,0,0,.5), inset 0 1px rgba(255,255,255,.04); }
+    .windowbar { height:31px; display:flex; align-items:center; gap:7px; padding:0 12px;
+      border-bottom:1px solid rgba(255,255,255,.06); color:#8ca9a1; font-size:11px; }
+    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; background:#e66a6a; }
+    .dot:nth-child(2){background:#e8bd62}.dot:nth-child(3){background:#62c88b}
+    #code { margin:0; padding:10px 13px; white-space:pre; line-height:1.65; font-size:clamp(9px,2.4vw,12px);
+      color:#b5c9c4; overflow:hidden; }
+    .hint { position:absolute; z-index:3; bottom:calc(max(10vh,70px) + 137px); width:100%; text-align:center;
+      color:rgba(191,255,233,.55); font-size:10px; letter-spacing:.12em; }
+    .footer { position:absolute; bottom:max(3vh,18px); width:100%; text-align:center; z-index:3;
+      font-size:11px; color:rgba(193,255,231,.42); }
+    .glow { color:#ffe1a0; text-shadow:0 0 12px #ffbd52,0 0 28px #ff8c35; }
+    @media (max-height:650px) { .headline{top:5vh}.sub{top:calc(5vh + 34px)} .code-card{height:105px;bottom:7vh}
+      .hint{bottom:calc(7vh + 114px)} .footer{display:none} }
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+  <div class="headline" id="headline"></div>
+  <div class="sub">A LITTLE UNIVERSE, MADE FOR YOU</div>
+  <div class="hint">ПЕРЕТАЩИ, ЧТОБЫ ПОВЕРНУТЬ · ❤️</div>
+  <section class="code-card" aria-label="Анимированный код">
+    <div class="windowbar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">wish.js</span></div>
+    <pre id="code"></pre>
+  </section>
+  <div class="footer">сделано с любовью ✦</div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#020405'); tg.setBackgroundColor('#020405'); } catch(e) {} }
+
+const canvas = document.querySelector('#scene');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x020405, 0.045);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, .1, 100);
+camera.position.set(0, 0.2, 10.8);
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x020405, 1);
+
+const group = new THREE.Group();
+scene.add(group);
+const greenMat = new THREE.PointsMaterial({color:0x55ffc5, size:.035, transparent:true, opacity:.88, depthWrite:false});
+const pinkMat = new THREE.PointsMaterial({color:0xff7ebd, size:.039, transparent:true, opacity:.9, depthWrite:false});
+const goldMat = new THREE.PointsMaterial({color:0xffc66d, size:.045, transparent:true, opacity:.95, depthWrite:false});
+
+const phrases = ['Я ТЕБЯ ЛЮБЛЮ','люблю тебя','ты — моё чудо','❤️','love you','для тебя'];
+const sprites = [];
+function makeTextSprite(text, color='#75ffd0', size=48) {
+  const c=document.createElement('canvas'), ctx=c.getContext('2d');
+  c.width=512; c.height=96;
+  ctx.clearRect(0,0,c.width,c.height);
+  ctx.font=`600 ${size}px monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor=color; ctx.shadowBlur=15; ctx.fillStyle=color; ctx.fillText(text,c.width/2,c.height/2);
+  const tex=new THREE.CanvasTexture(c); tex.minFilter=THREE.LinearFilter;
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false});
+  const s=new THREE.Sprite(mat); s.scale.set(.72,.135,1); return s;
+}
+const N=1250, heart=[], tree=[];
+for(let i=0;i<N;i++){
+  const t=Math.random()*Math.PI*2;
+  const r=Math.sqrt(Math.random());
+  const hx=16*Math.pow(Math.sin(t),3)*r/16;
+  const hy=(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*r/16;
+  heart.push(new THREE.Vector3(hx*2.15,hy*2.15, (Math.random()-.5)*.65));
+  const y=Math.random()*3.8-1.9;
+  const radius=(1-(y+1.9)/3.8)*1.75;
+  const a=Math.random()*Math.PI*2;
+  tree.push(new THREE.Vector3(Math.cos(a)*radius, y, Math.sin(a)*radius*.72));
+}
+const positions=new Float32Array(N*3), colors=new Float32Array(N*3);
+for(let i=0;i<N;i++){ positions[i*3]=heart[i].x;positions[i*3+1]=heart[i].y;positions[i*3+2]=heart[i].z;
+  colors[i*3]=.25+Math.random()*.15;colors[i*3+1]=.8+Math.random()*.2;colors[i*3+2]=.62+Math.random()*.3; }
+const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(positions,3)); geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+const particleMat=new THREE.PointsMaterial({size:.035,vertexColors:true,transparent:true,opacity:.9,depthWrite:false});
+const cloud=new THREE.Points(geo,particleMat); group.add(cloud);
+
+// Tiny word sprites distributed through the same morphing silhouette.
+for(let i=0;i<320;i++){
+  const s=makeTextSprite(phrases[i%phrases.length], i%9===0?'#ff8bc5':'#72fbd0', i%4===0?43:36);
+  s.position.copy(heart[Math.floor(Math.random()*N)]); group.add(s);
+  sprites.push({obj:s,index:Math.floor(Math.random()*N),phase:Math.random()*6.28});
+}
+// Gold spiral, star and small drifting sparks.
+const spiralPts=[];
+for(let i=0;i<430;i++){ const t=i/429*Math.PI*5.2, y=-1.9+i/429*4.05, r=.12+i/429*1.72;
+  spiralPts.push(new THREE.Vector3(Math.cos(t)*r,y,Math.sin(t)*r*.72)); }
+const spiralGeo=new THREE.BufferGeometry().setFromPoints(spiralPts);
+const spiral=new THREE.Points(spiralGeo,new THREE.PointsMaterial({color:0xffc66d,size:.027,transparent:true,opacity:.95}));
+group.add(spiral);
+const star= new THREE.Sprite(new THREE.SpriteMaterial({map:(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');const g=x.createRadialGradient(64,64,2,64,64,60);g.addColorStop(0,'#fffbd7');g.addColorStop(.15,'#ffe28b');g.addColorStop(.45,'#ffb52e');g.addColorStop(1,'rgba(255,170,30,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})(),transparent:true,blending:THREE.AdditiveBlending}));
+star.scale.set(.75,.75,1); star.position.set(0,2.35,0); group.add(star);
+
+let morph=0, target=0, started=performance.now(), drag=false, px=0, py=0, rotY=0, rotX=0;
+canvas.addEventListener('pointerdown',e=>{drag=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;rotY+=(e.clientX-px)*.008;rotX+=(e.clientY-py)*.006;px=e.clientX;py=e.clientY});
+canvas.addEventListener('pointerup',()=>drag=false);
+canvas.addEventListener('pointercancel',()=>drag=false);
+setTimeout(()=>target=1,2600);
+
+const headline='для тебя';
+let typed=0; const head=document.querySelector('#headline');
+const codeLines=[
+'const wish = "Я тебя люблю";',
+'heart.form({ light: true });',
+'await stars.beginToShine();',
+'particles.spiralAround(tree);',
+'if (you.smile) universe.glows();',
+'return love.forever();'
+];
+let codeIndex=0, codeText='';
+function typeCode(){ const line=codeLines[codeIndex%codeLines.length]; codeText+=String(codeIndex+1).padStart(2,' ')+'  '+line+'\\n'; codeIndex++;
+  document.querySelector('#code').textContent=codeText.split('\\n').slice(-5).join('\\n'); setTimeout(typeCode,1050); }
+typeCode();
+
+function animate(now){
+ requestAnimationFrame(animate);
+ const time=(now-started)/1000;
+ morph += (target-morph)*.018;
+ typed=Math.min(headline.length,typed+.12); head.textContent=headline.slice(0,Math.floor(typed))+(Math.floor(now/500)%2?'▏':'');
+ const attr=geo.attributes.position;
+ for(let i=0;i<N;i++){
+   const h=heart[i], tr=tree[i], x=h.x+(tr.x-h.x)*morph, y=h.y+(tr.y-h.y)*morph, z=h.z+(tr.z-h.z)*morph;
+   const twinkle=1+Math.sin(time*2.5+i*.17)*.12;
+   attr.array[i*3]=x*twinkle;attr.array[i*3+1]=y*twinkle;attr.array[i*3+2]=z;
+ }
+ attr.needsUpdate=true;
+ sprites.forEach((s,j)=>{const h=heart[s.index],tr=tree[s.index],p=h.clone().lerp(tr,morph);s.obj.position.set(p.x,p.y+Math.sin(time*1.5+s.phase)*.025,p.z);s.obj.material.opacity=.68+Math.sin(time*2+s.phase)*.2;});
+ group.rotation.y=rotY+(drag?0:time*.12); group.rotation.x=rotX+Math.sin(time*.4)*.035;
+ spiral.rotation.y=-time*.25; star.material.opacity=.72+Math.sin(time*3)*.25;
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
